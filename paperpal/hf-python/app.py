@@ -28,6 +28,18 @@ from docx.enum.text import WD_BREAK
 from docx.shared import Pt, RGBColor
 from fpdf import FPDF
 
+# Hugging Face "ZeroGPU" Spaces (the default on a Pro account) only start if the
+# app has a @spaces.GPU function. PaperPal doesn't need a GPU, so this small
+# function is never called. It just lets the Space start.
+try:
+    import spaces
+
+    @spaces.GPU
+    def gpu_check():
+        return "PaperPal runs on the CPU"
+except ImportError:
+    spaces = None
+
 # ---------------------------------------------------------------------------
 # 1. Load the question bank
 # ---------------------------------------------------------------------------

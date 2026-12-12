@@ -335,8 +335,12 @@ CSS = """
 .sheet .key {margin-top:24px; border-top:3px dashed var(--c); padding-top:8px}
 """
 
-with gr.Blocks(title="PaperPal – AI Worksheet Maker", css=CSS,
-               theme=gr.themes.Soft(primary_hue="amber", secondary_hue="teal")) as demo:
+THEME = gr.themes.Soft(primary_hue="amber", secondary_hue="teal")
+# Gradio 6 takes the colours and styles in launch(); Gradio 5 takes them in Blocks()
+GRADIO_6 = int(gr.__version__.split(".")[0]) >= 6
+STYLE = {"css": CSS, "theme": THEME}
+
+with gr.Blocks(title="PaperPal – AI Worksheet Maker", **({} if GRADIO_6 else STYLE)) as demo:
     gr.HTML('<div id="header"><h1>📝 PaperPal</h1>'
             '<p>The AI Worksheet Maker · Grades 1–8 · 7 subjects · Word and PDF downloads</p></div>')
     with gr.Row():
@@ -365,4 +369,4 @@ with gr.Blocks(title="PaperPal – AI Worksheet Maker", css=CSS,
     demo.load(make_worksheet, inputs, outputs)
 
 if __name__ == "__main__":
-    demo.launch()
+    demo.launch(**(STYLE if GRADIO_6 else {}))

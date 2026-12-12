@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperPal – AI Worksheet Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --accent: #0F766E; --tint: #0F766E1A; --ink: #16203A; --muted: #535C70; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F3F1FF; color: var(--ink); font-family: Inter, system-ui, sans-serif; }
+  button, select { font-family: inherit; }
+  button { cursor: pointer; transition: transform .08s ease; }
+  button:active { transform: translateY(2px); }
+  .head { background: var(--accent); color: #fff; position: relative; overflow: hidden; }
+  .head-in { position: relative; max-width: 1240px; margin: 0 auto; padding: 22px 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo-box { width: 54px; height: 54px; border-radius: 16px; background: #FFC93C; display: flex; align-items: center; justify-content: center; transform: rotate(-6deg); }
+  .brand { font-family: 'Baloo 2', sans-serif; font-weight: 800; font-size: 32px; line-height: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: rgba(0,0,0,.22); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .bubble { position: absolute; border-radius: 50%; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 48px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .panel { flex: 1 1 320px; max-width: 430px; min-width: 0; background: #fff; border: 3px solid var(--tint); border-radius: 22px; padding: 24px; display: flex; flex-direction: column; gap: 22px; box-shadow: 0 10px 30px rgba(67,56,202,.10); }
+  .panel h2 { margin: 0 0 4px; font-family: 'Baloo 2', sans-serif; font-size: 28px; line-height: 1.1; }
+  .muted { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0; }
+  .step { display: flex; flex-direction: column; gap: 10px; }
+  .step-t { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+  .num { width: 28px; height: 28px; border-radius: 50%; background: #FFC93C; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pill { min-height: 44px; border-radius: 12px; font-weight: 700; font-size: 15px; border: 2px solid #D5D9E6; background: #fff; color: var(--ink); }
+  .subj { min-height: 48px; border-radius: 12px; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; padding: 0 12px; text-align: left; border: 2px solid; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  select { height: 48px; border: 2px solid var(--accent); border-radius: 12px; padding: 0 12px; font-size: 15px; font-weight: 600; background: var(--tint); color: var(--ink); }
+  .counter { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--tint); }
+  .counter b { width: 30px; text-align: center; font-size: 18px; }
+  .sq { width: 44px; height: 44px; border: none; border-radius: 10px; font-size: 22px; font-weight: 700; }
+  .big { height: 54px; border: none; border-radius: 14px; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+  .note { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .sheet { flex: 999 1 560px; min-width: 0; background: #fff; border-radius: 18px; box-shadow: 0 10px 30px rgba(67,56,202,.12); overflow: hidden; font-size: 15px; line-height: 1.55; }
+  .bar { height: 14px; background: var(--accent); }
+  .pad { padding: 40px 48px 48px; }
+  .ws-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 4px solid var(--accent); padding-bottom: 14px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--accent); padding: 4px 10px; border-radius: 999px; }
+  .ws-top h1 { margin: 8px 0 0; font-family: 'Baloo 2', sans-serif; font-size: 34px; line-height: 1.1; }
+  .lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 18px 0 26px; font-size: 14px; }
+  .lines div { border-bottom: 1px solid var(--ink); padding-bottom: 4px; }
+  .sec { margin-bottom: 28px; }
+  .sec h2 { margin: 0 0 4px; font-family: 'Baloo 2', sans-serif; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .badge { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 17px; }
+  .sec p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+  ol { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 20px; margin-top: 6px; font-size: 14px; }
+  .rule { height: 30px; border-bottom: 1px solid #AEB7C9; }
+  .key { margin-top: 36px; padding: 22px 24px; border: 2px dashed var(--accent); border-radius: 14px; background: var(--tint); break-before: page; font-size: 14px; }
+  .key h2 { margin: 0 0 12px; font-family: 'Baloo 2', sans-serif; font-size: 24px; color: var(--accent); }
+  .key .row { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 12px; }
+  .foot { margin-top: 32px; font-size: 11px; color: var(--muted); text-align: center; }
+  @media (max-width: 600px) { .pad { padding: 28px 18px 36px; } .lines { grid-template-columns: 1fr; } .opts { grid-template-columns: 1fr; } }
+  @media print {
+    body { background: #fff; }
+    .head, .panel, .bar { display: none !important; }
+    .wrap { padding: 0; }
+    .sheet { box-shadow: none; border-radius: 0; }
+    .pad { padding: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>

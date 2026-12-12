@@ -10,3 +10,17 @@ cd "$(dirname "$0")"
   cat src/logic.js src/app.js
 } > PaperPal.html
 echo "Built PaperPal.html"
+
+# Web version for a claude.ai Artifact link: same app, without the outer page tags
+# (the Artifact host adds them) and with a short search description.
+python3 - <<'PY'
+import re
+s = open('PaperPal.html', encoding='utf-8').read()
+s = re.sub(r'<!doctype html>\s*<html[^>]*>\s*<head>\s*<meta charset="utf-8">\s*<meta name="viewport"[^>]*>\s*', '', s, count=1)
+s = s.replace('<title>PaperPal – AI Worksheet Maker</title>', '<title>PaperPal AI Worksheet Maker</title>', 1)
+s = s.replace('</title>', '</title>\n<meta name="claude:search" content="PaperPal is a worksheet maker for Grades 1 to 8. Pick a grade, subject, topic and difficulty, and it builds multiple-choice, fill-in-the-blank and short-answer questions with an optional answer sheet. Download the worksheet as a Word or PDF file. A printable practice sheet and quiz generator.">', 1)
+s = s.replace('</head>\n<body>\n', '', 1)
+s = s.replace('</body>\n</html>', '')
+open('PaperPal-web.html', 'w', encoding='utf-8').write(s)
+PY
+echo "Built PaperPal-web.html"

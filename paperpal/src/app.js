@@ -1,5 +1,7 @@
 
 // ---------- The app screen (plain JavaScript, works offline) ----------
+// Inside claude.ai the page cannot open the print window, so the Print button is hidden there.
+var IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
 var state = { subject: 'Science', topic: 'Cells', grade: '7', level: 2, mcq: 4, fib: 3, short: 2, showKey: true, seed: 1207 };
 var LEVEL_NAMES = ['Easy', 'Medium', 'Hard'];
 
@@ -85,7 +87,8 @@ function render() {
   h.push('<button class="big" data-act="pdf" data-v="both" style="height:46px;font-size:15px;background:#B91C1C;color:#fff;box-shadow:0 3px 0 #7F1414">Worksheet + answers</button>');
   h.push('<div class="grid2"><button class="big" data-act="pdf" data-v="sheet" style="height:46px;font-size:13px;background:#fff;color:#B91C1C;border:2px solid #B91C1C">Worksheet only</button>');
   h.push('<button class="big" data-act="pdf" data-v="key" style="height:46px;font-size:13px;background:#fff;color:#B91C1C;border:2px solid #B91C1C">Answers only</button></div></div>');
-  h.push('<button class="big" data-act="print" style="background:' + a + ';color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>Print worksheet</button>');
+  h.push('<p id="dlnote" role="status" style="margin:0;font-size:13px;font-weight:700;color:#15803D;min-height:18px"></p>');
+  if (!IN_CLAUDE) h.push('<button class="big" data-act="print" style="background:' + a + ';color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>Print worksheet</button>');
   h.push('</div><p class="muted" style="font-size:12px">Worksheet #' + state.seed + ' · Every click makes a fresh mix: questions are picked and shuffled, and Maths questions get new numbers.</p></section>');
 
   // ----- the worksheet -----
@@ -233,26 +236,150 @@ function buildPdf(ws, meta, mode, color) {
   }
   return doc;
 }
-function downloadPdf(mode) {
-  var c = current();
-  if (!c.total) { alert('Add at least one question first.'); return; }
-  if (!window.jspdf) { alert('Sorry, the PDF tool did not load. Please use Print worksheet and choose "Save as PDF".'); return; }
-  var suffix = mode === 'key' ? ' - Answers' : mode === 'sheet' ? ' - Worksheet' : '';
-  buildPdf(c.ws, sheetMeta(c), mode, c.accent).save(fileStem(c) + suffix + '.pdf');
+// ---------- Saving files ----------
+// Inside the claude.ai page the browser blocks normal downloads, so we ask the
+// page's "downloads" helper. Opened as a normal file, a plain link download works.
+var dlHelper = null;
+function getHelper() {
+  if (dlHelper || !(window.claude && typeof window.claude.use === 'function')) return Promise.resolve(dlHelper);
+  return window.claude.use('downloads').then(function (d) { dlHelper = d; return d; }, function () { return null; });
+}
+getHelper();
+function saveFile(name, bytes, mime) {
+  var blob = new Blob([bytes], { type: mime });
+  flash('Getting ' + name + ' ready…');
+  getHelper().then(function (helper) {
+    if (helper) {
+      return helper.save({ filename: name, data: blob }).then(function () {
+        flash('Saved: ' + name);
+      }, function (err) {
+        flash(err && err.code === 'declined' ? 'Download cancelled.' : 'Could not save: ' + ((err && err.message) || 'unknown problem'));
+      });
+    }
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+    flash('Downloading: ' + name);
+  });
+}
+function flash(msg) {
+  var el = document.getElementById('dlnote');
+  if (el) el.textContent = msg;
 }
 
+function downloadPdf(mode) {
+  var c = current();
+  if (!c.total) { flash('Add at least one question first.'); return; }
+  if (!window.jspdf) { flash('Sorry, the PDF tool did not load. Try Download Word file instead.'); return; }
+  var suffix = mode === 'key' ? ' - Answers' : mode === 'sheet' ? ' - Worksheet' : '';
+  var bytes = buildPdf(c.ws, sheetMeta(c), mode, c.accent).output('arraybuffer');
+  saveFile(fileStem(c) + suffix + '.pdf', bytes, 'application/pdf');
+}
+
+// ---------- A real Word (.docx) file, built by hand ----------
+var CRC_TABLE = (function () {
+  var t = [];
+  for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) { // files: [{name, text}] stored without compression
+  var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+  function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+  function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+  files.forEach(function (f) {
+    var name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    var common = [].concat(u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+    var local = new Uint8Array([].concat(u32(0x04034b50), common));
+    parts.push(local, name, data);
+    central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), common, u16(0), u16(0), u16(0), u32(0), u32(offset))), name);
+    offset += local.length + name.length + data.length;
+  });
+  var csize = central.reduce(function (s, p) { return s + p.length; }, 0);
+  var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(csize), u32(offset), u16(0)));
+  var all = parts.concat(central, [end]), total = all.reduce(function (s, p) { return s + p.length; }, 0);
+  var out = new Uint8Array(total), pos = 0;
+  all.forEach(function (p) { out.set(p, pos); pos += p.length; });
+  return out;
+}
+function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); }
+function buildDocx(ws, meta, withKey, color) {
+  var col = color.replace('#', ''), body = [];
+  function run(text, o) {
+    o = o || {};
+    var pr = (o.b ? '<w:b/>' : '') + (o.color ? '<w:color w:val="' + o.color + '"/>' : '') + (o.size ? '<w:sz w:val="' + o.size + '"/>' : '');
+    return '<w:r>' + (pr ? '<w:rPr>' + pr + '</w:rPr>' : '') + '<w:t xml:space="preserve">' + xmlEsc(text) + '</w:t></w:r>';
+  }
+  function para(runs, o) {
+    o = o || {};
+    var pr = '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after == null ? 60 : o.after) + '"/>' +
+      (o.tabs ? '<w:tabs><w:tab w:val="left" w:pos="4800"/></w:tabs><w:ind w:left="360"/>' : '') +
+      (o.center ? '<w:jc w:val="center"/>' : '') + (o.pageBreak ? '<w:pageBreakBefore/>' : '');
+    body.push('<w:p><w:pPr>' + pr + '</w:pPr>' + runs + '</w:p>');
+  }
+  var TAB = '<w:r><w:tab/></w:r>', LINE = '______________________________________________________________';
+  para(run(meta.tag, { b: true, color: col, size: 20 }));
+  para(run(meta.title, { b: true, size: 40 }), { after: 120 });
+  para(run('Name: ____________________   Date: ____________   Score: ______ / ' + meta.total), { after: 200 });
+  function heading(t, note) {
+    para(run(t, { b: true, color: col, size: 28 }), { before: 240, after: 40 });
+    para(run(note, { color: '535C70', size: 20 }), { after: 120 });
+  }
+  if (ws.mcq.length) {
+    heading('Section A · Multiple choice', 'Circle the correct answer. (1 mark each)');
+    ws.mcq.forEach(function (q) {
+      para(run(q.n + '. ', { b: true }) + run(q.q), { before: 120, after: 40 });
+      var o = q.opts.map(function (x) { return run('(' + x.letter + ') ' + x.text); });
+      para(o[0] + TAB + o[1], { tabs: true, after: 20 });
+      para(o[2] + TAB + o[3], { tabs: true });
+    });
+  }
+  if (ws.fib.length) {
+    heading('Section B · Fill in the blanks', 'Write the missing word or number. (1 mark each)');
+    ws.fib.forEach(function (q) { para(run(q.n + '. ', { b: true }) + run(q.q), { before: 120 }); });
+  }
+  if (ws.short.length) {
+    heading('Section C · Short answers', 'Answer in 2–3 sentences or show your working. (3 marks each)');
+    ws.short.forEach(function (q) {
+      para(run(q.n + '. ', { b: true }) + run(q.q), { before: 160 });
+      for (var i = 0; i < 3; i++) para(run(LINE, { color: '9AA1B2' }), { before: 120 });
+    });
+  }
+  if (withKey) {
+    para(run('Answer sheet', { b: true, color: col, size: 40 }), { pageBreak: true, after: 40 });
+    para(run(meta.title, { color: '535C70', size: 20 }), { after: 160 });
+    function keyList(title, list, fmt) {
+      if (!list.length) return;
+      para(run(title, { b: true, color: col, size: 26 }), { before: 200 });
+      list.forEach(function (q) { para(run(fmt(q))); });
+    }
+    keyList('Section A', ws.mcq, function (q) { return q.n + '. (' + q.keyLetter + ') ' + q.answer; });
+    keyList('Section B', ws.fib, function (q) { return q.n + '. ' + q.answer; });
+    keyList('Section C', ws.short, function (q) { return q.n + '. ' + q.answer; });
+  }
+  para(run('Made with PaperPal – The AI Worksheet Maker', { color: '535C70', size: 18 }), { before: 480, center: true });
+
+  var W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="' + W + '"><w:body>' + body.join('') +
+    '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>';
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="' + W + '"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:color w:val="16203A"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults></w:styles>';
+  return makeZip([
+    { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+    { name: 'word/_rels/document.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'word/document.xml', text: doc },
+    { name: 'word/styles.xml', text: styles }
+  ]);
+}
 function downloadWord() {
   var c = current();
-  var meta = sheetMeta(c);
-  var blob = new Blob(['﻿', buildDoc(c.ws, meta, state.showKey, c.accent)], { type: 'application/msword' });
-  var name = fileStem(c) + '.doc';
-  var link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+  if (!c.total) { flash('Add at least one question first.'); return; }
+  saveFile(fileStem(c) + '.docx', buildDocx(c.ws, sheetMeta(c), state.showKey, c.accent),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
 
 document.addEventListener('click', function (e) {

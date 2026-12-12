@@ -8,7 +8,7 @@ multiple-choice, fill-in-the-blank and short-answer questions with an answer she
 1. Download `PaperPal.html` and double-click it. It opens in any web browser (Chrome, Edge, Firefox).
 2. Choose the grade, subject, topic, level and number of questions.
 3. Save or print it:
-   - **Download Word file** saves a `.doc` file.
+   - **Download Word file** saves a real Word `.docx` file (opens in Word, Google Docs and LibreOffice).
    - **Download PDF** has three choices: **Worksheet + answers**, **Worksheet only** or **Answers only**.
    - **Print worksheet** prints it straight away.
 

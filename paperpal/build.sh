@@ -28,3 +28,6 @@ echo "Built PaperPal-web.html"
 # Hugging Face Space (static): the app is the Space's index.html
 cp PaperPal.html hf-space/index.html
 echo "Built hf-space/index.html"
+
+# Hugging Face Space (Python / Gradio): refresh the question bank for app.py
+node tools/dump_bank.js hf-python/question_bank.json

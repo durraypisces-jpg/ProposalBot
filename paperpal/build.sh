@@ -24,3 +24,7 @@ s = s.replace('</body>\n</html>', '')
 open('PaperPal-web.html', 'w', encoding='utf-8').write(s)
 PY
 echo "Built PaperPal-web.html"
+
+# Hugging Face Space (static): the app is the Space's index.html
+cp PaperPal.html hf-space/index.html
+echo "Built hf-space/index.html"

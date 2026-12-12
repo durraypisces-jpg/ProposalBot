@@ -80,6 +80,11 @@ function render() {
   h.push('<div class="step" style="gap:12px">');
   h.push('<button class="big" data-act="new" style="background:#FFC93C;color:#16203A;font-weight:800;box-shadow:0 4px 0 #D9A400"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>Generate new worksheet</button>');
   h.push('<button class="big" data-act="word" style="background:#2B579A;color:#fff;box-shadow:0 4px 0 #1B3B6F"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12l1.5 5 1.5-4 1.5 4 1.5-5"/></svg>Download Word file</button>');
+  h.push('<div style="border:2px solid #B91C1C33;background:#B91C1C0D;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px">');
+  h.push('<div style="display:flex;align-items:center;gap:8px;font-weight:800;color:#B91C1C;font-size:15px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6"/><path d="M9.5 14.5L12 17l2.5-2.5"/></svg>Download PDF</div>');
+  h.push('<button class="big" data-act="pdf" data-v="both" style="height:46px;font-size:15px;background:#B91C1C;color:#fff;box-shadow:0 3px 0 #7F1414">Worksheet + answers</button>');
+  h.push('<div class="grid2"><button class="big" data-act="pdf" data-v="sheet" style="height:46px;font-size:13px;background:#fff;color:#B91C1C;border:2px solid #B91C1C">Worksheet only</button>');
+  h.push('<button class="big" data-act="pdf" data-v="key" style="height:46px;font-size:13px;background:#fff;color:#B91C1C;border:2px solid #B91C1C">Answers only</button></div></div>');
   h.push('<button class="big" data-act="print" style="background:' + a + ';color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25)"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/></svg>Print worksheet</button>');
   h.push('</div><p class="muted" style="font-size:12px">Worksheet #' + state.seed + ' · Every click makes a fresh mix: questions are picked and shuffled, and Maths questions get new numbers.</p></section>');
 
@@ -120,11 +125,127 @@ function render() {
   document.getElementById('topic').addEventListener('change', function (e) { state.topic = e.target.value; render(); });
 }
 
+function fileStem(c) {
+  return ('PaperPal ' + state.subject + ' ' + c.topic + ' Grade ' + state.grade).replace(/[^A-Za-z0-9 ()-]+/g, '').replace(/\s+/g, ' ').trim();
+}
+function sheetMeta(c) {
+  return { tag: state.subject + ' · Grade ' + state.grade + ' · ' + LEVEL_NAMES[state.level - 1], title: c.topic + ' – Practice Worksheet', total: c.total };
+}
+
+// ---------- PDF download (uses the built-in jsPDF library) ----------
+// The standard PDF fonts only know basic Latin letters, so swap the few special symbols we use.
+function pdfText(s) {
+  return String(s).replace(/[–—]/g, '-').replace(/−/g, '-').replace(/→/g, '->').replace(/√/g, 'sqrt ')
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[^\x00-\xFF]/g, '?');
+}
+function hexRgb(hex) { var n = parseInt(hex.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+// mode: 'both' = worksheet + answer sheet, 'sheet' = worksheet only, 'key' = answer sheet only
+function buildPdf(ws, meta, mode, color) {
+  var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  var W = 210, M = 18, BOTTOM = 280, y = 22, accent = hexRgb(color), INK = [22, 32, 58], MUTED = [83, 92, 112];
+  function need(h) { if (y + h > BOTTOM) { doc.addPage(); y = 22; } }
+  function write(str, x, size, style, col, width) {
+    doc.setFont('helvetica', style || 'normal');
+    doc.setFontSize(size);
+    doc.setTextColor(col[0], col[1], col[2]);
+    var lines = doc.splitTextToSize(pdfText(str), width || (W - M - x)), lh = size * 0.45;
+    need(lines.length * lh);
+    doc.text(lines, x, y);
+    y += lines.length * lh;
+  }
+  function section(letter, title, note) {
+    need(18);
+    y += 4;
+    doc.setFillColor(accent[0], accent[1], accent[2]);
+    doc.roundedRect(M, y - 5.2, 7.5, 7.5, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(255, 255, 255);
+    doc.text(letter, M + 3.75, y, { align: 'center' });
+    doc.setFontSize(14); doc.setTextColor(INK[0], INK[1], INK[2]);
+    doc.text(pdfText(title), M + 11, y);
+    y += 6;
+    write(note, M, 9, 'normal', MUTED);
+    y += 3;
+  }
+
+  if (mode !== 'key') {
+  // Heading
+  write(meta.tag.toUpperCase(), M, 9, 'bold', accent);
+  y += 5;
+  write(meta.title, M, 20, 'bold', INK);
+  doc.setDrawColor(accent[0], accent[1], accent[2]); doc.setLineWidth(1);
+  doc.line(M, y - 2, W - M, y - 2);
+  y += 7;
+  write('Name: ______________________     Date: ______________     Score: ______ / ' + meta.total, M, 11, 'normal', INK);
+  y += 2;
+
+  if (ws.mcq.length) {
+    section('A', 'Multiple choice', 'Circle the correct answer. (1 mark each)');
+    ws.mcq.forEach(function (q) {
+      need(20);
+      write(q.n + '.  ' + q.q, M, 11, 'bold', INK);
+      y += 1.5;
+      for (var i = 0; i < q.opts.length; i += 2) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(INK[0], INK[1], INK[2]);
+        var colW = (W - 2 * M - 12) / 2;
+        var left = doc.splitTextToSize(pdfText('(' + q.opts[i].letter + ') ' + q.opts[i].text), colW);
+        var right = q.opts[i + 1] ? doc.splitTextToSize(pdfText('(' + q.opts[i + 1].letter + ') ' + q.opts[i + 1].text), colW) : [];
+        var h = Math.max(left.length, right.length) * 4.7;
+        need(h);
+        doc.text(left, M + 6, y);
+        if (right.length) doc.text(right, M + 6 + colW + 6, y);
+        y += h;
+      }
+      y += 3;
+    });
+  }
+  if (ws.fib.length) {
+    section('B', 'Fill in the blanks', 'Write the missing word or number. (1 mark each)');
+    ws.fib.forEach(function (q) { write(q.n + '.  ' + q.q, M, 11, 'normal', INK); y += 4; });
+  }
+  if (ws.short.length) {
+    section('C', 'Short answers', 'Answer in 2-3 sentences or show your working. (3 marks each)');
+    ws.short.forEach(function (q) {
+      need(34);
+      write(q.n + '.  ' + q.q, M, 11, 'bold', INK);
+      doc.setDrawColor(174, 183, 201); doc.setLineWidth(0.3);
+      for (var i = 0; i < 3; i++) { y += 8; doc.line(M + 6, y, W - M, y); }
+      y += 7;
+    });
+  }
+  }
+  if (mode !== 'sheet' && meta.total) {
+    if (mode === 'both') { doc.addPage(); y = 22; }
+    write('Answer sheet', M, 20, 'bold', accent);
+    write(meta.tag + ' · ' + meta.title, M, 10, 'normal', MUTED);
+    y += 4;
+    if (ws.mcq.length) { write('Section A', M, 12, 'bold', INK); ws.mcq.forEach(function (q) { write(q.n + '.  (' + q.keyLetter + ') ' + q.answer, M + 4, 11, 'normal', INK); }); y += 4; }
+    if (ws.fib.length) { write('Section B', M, 12, 'bold', INK); ws.fib.forEach(function (q) { write(q.n + '.  ' + q.answer, M + 4, 11, 'normal', INK); }); y += 4; }
+    if (ws.short.length) { write('Section C', M, 12, 'bold', INK); ws.short.forEach(function (q) { write(q.n + '.  ' + q.answer, M + 4, 11, 'normal', INK); y += 1.5; }); }
+  }
+
+  // Footer on every page
+  var pages = doc.getNumberOfPages();
+  for (var p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(MUTED[0], MUTED[1], MUTED[2]);
+    doc.text('Made with PaperPal - The AI Worksheet Maker', M, 290);
+    doc.text('Page ' + p + ' of ' + pages, W - M, 290, { align: 'right' });
+  }
+  return doc;
+}
+function downloadPdf(mode) {
+  var c = current();
+  if (!c.total) { alert('Add at least one question first.'); return; }
+  if (!window.jspdf) { alert('Sorry, the PDF tool did not load. Please use Print worksheet and choose "Save as PDF".'); return; }
+  var suffix = mode === 'key' ? ' - Answers' : mode === 'sheet' ? ' - Worksheet' : '';
+  buildPdf(c.ws, sheetMeta(c), mode, c.accent).save(fileStem(c) + suffix + '.pdf');
+}
+
 function downloadWord() {
   var c = current();
-  var meta = { tag: state.subject + ' · Grade ' + state.grade + ' · ' + LEVEL_NAMES[state.level - 1], title: c.topic + ' – Practice Worksheet', total: c.total };
+  var meta = sheetMeta(c);
   var blob = new Blob(['﻿', buildDoc(c.ws, meta, state.showKey, c.accent)], { type: 'application/msword' });
-  var name = ('PaperPal ' + state.subject + ' ' + c.topic + ' Grade ' + state.grade).replace(/[^A-Za-z0-9 ()-]+/g, '').replace(/\s+/g, ' ').trim() + '.doc';
+  var name = fileStem(c) + '.doc';
   var link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = name;
@@ -151,6 +272,7 @@ document.addEventListener('click', function (e) {
   if (act === 'new') state.seed = 1000 + Math.floor(Math.random() * 9000);
   if (act === 'print') { window.print(); return; }
   if (act === 'word') { downloadWord(); return; }
+  if (act === 'pdf') { downloadPdf(v); return; }
   render();
 });
 

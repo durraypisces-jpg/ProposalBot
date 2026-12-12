@@ -2039,9 +2039,19 @@ function buildWorksheet(subject, topic, level, counts, seed, grade) {
     var kind = BANK[subject][topic].gen;
     // younger grades get gentler fractions
     var ml = kind === 'Fractions' ? Math.max(1, Math.min(level, grade - 3)) : level;
-    for (var i = 0; i < counts.mcq; i++) raw.mcq.push(mathMcq(kind, ml, rng, grade));
-    for (var j = 0; j < counts.fib; j++) raw.fib.push(mathFib(kind, ml, rng, grade));
-    for (var k = 0; k < counts.short; k++) raw.short.push(mathShort(kind, ml, rng, grade));
+    // make questions, trying again if the same question comes up twice
+    var fresh = function (list, make, n) {
+      var seen = {};
+      for (var i = 0; i < n; i++) {
+        var q = make(), tries = 0;
+        while (seen[q[0]] && tries++ < 30) q = make();
+        seen[q[0]] = true;
+        list.push(q);
+      }
+    };
+    fresh(raw.mcq, function () { return mathMcq(kind, ml, rng, grade); }, counts.mcq);
+    fresh(raw.fib, function () { return mathFib(kind, ml, rng, grade); }, counts.fib);
+    fresh(raw.short, function () { return mathShort(kind, ml, rng, grade); }, counts.short);
   } else {
     var t = BANK[subject][topic];
     var pick = function (list, n) {
